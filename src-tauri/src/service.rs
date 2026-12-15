@@ -2561,29 +2561,29 @@ fn helper_command_reply_for_text(
 
     if command == "offline" {
         set_helper_status(status, PresenceStatus::Offline)?;
-        Ok(Some("You are now appearing offline.".to_string()))
+        Ok(Some("Poof! 👻 You're invisible now.".to_string()))
     } else if command == "mobile" {
         set_helper_status(status, PresenceStatus::Mobile)?;
-        Ok(Some("You are now appearing mobile.".to_string()))
+        Ok(Some("📱 You're showing as mobile now.".to_string()))
     } else if command == "online" {
         set_helper_status(status, PresenceStatus::Chat)?;
-        Ok(Some("You are now appearing online.".to_string()))
+        Ok(Some("✨ You're online now. Say hi to everyone!".to_string()))
     } else if command == "enable" {
         enabled.store(true, Ordering::Relaxed);
-        Ok(Some("Ghosty is now enabled.".to_string()))
+        Ok(Some("👻 Ghosty is on. I'm hiding your real status again.".to_string()))
     } else if command == "disable" {
         enabled.store(false, Ordering::Relaxed);
-        Ok(Some("Ghosty is now disabled.".to_string()))
+        Ok(Some("Ghosty is off. Friends can see your real status now.".to_string()))
     } else if command == "auto_accept_on" {
         persistence::write_auto_accept(true)?;
         auto_accept.store(true, Ordering::Relaxed);
         set_auto_accept_state(auto_accept_state, "Watching for ready check");
-        Ok(Some("Auto accept is now enabled.".to_string()))
+        Ok(Some("✅ Auto accept is on. I'll grab your queue pop for you.".to_string()))
     } else if command == "auto_accept_off" {
         persistence::write_auto_accept(false)?;
         auto_accept.store(false, Ordering::Relaxed);
         set_auto_accept_state(auto_accept_state, "Disabled");
-        Ok(Some("Auto accept is now disabled.".to_string()))
+        Ok(Some("Auto accept is off. You'll accept matches yourself.".to_string()))
     } else if command == "auto_accept_status" {
         Ok(Some(helper_auto_accept_message(
             auto_accept,
@@ -2601,7 +2601,7 @@ fn helper_command_reply_for_text(
     } else if command == "cutoff" {
         Ok(Some(match current_ladder_cutoff_message() {
             Ok(message) => message,
-            Err(error) => format!("I couldn't get LadderEye cutoffs right now: {error:#}"),
+            Err(error) => format!("Sorry, I couldn't get LadderEye cutoffs right now: {error:#}"),
         }))
     } else if command == "status" {
         Ok(Some(helper_status_message(
@@ -2683,8 +2683,10 @@ fn helper_intro_message(
     auto_accept: &Arc<AtomicBool>,
     auto_accept_state: &Arc<Mutex<String>>,
 ) -> String {
-    helper_status_message(enabled, status, auto_accept, auto_accept_state)
-        .unwrap_or_else(|_| format!("Ghosty is running. {}", helper_command_hint_message()))
+    match helper_status_message(enabled, status, auto_accept, auto_accept_state) {
+        Ok(status) => format!("Boo! 👻 Ghosty is here. {status}"),
+        Err(_) => format!("Boo! 👻 Ghosty is here. {}", helper_command_hint_message()),
+    }
 }
 
 fn helper_status_message(
@@ -2698,23 +2700,23 @@ fn helper_status_message(
         .map_err(|e| anyhow!(e.to_string()))
         .map(|status| helper_status_label(*status))?;
     let masking = if enabled.load(Ordering::Relaxed) {
-        "enabled"
+        "on"
     } else {
-        "disabled"
+        "off"
     };
     let auto_accept = helper_auto_accept_message(auto_accept, auto_accept_state)?;
     Ok(format!(
-        "You are appearing {status}. Presence masking is {masking}. {auto_accept} {}",
+        "You're appearing {status}. Masking is {masking}. {auto_accept} {}",
         helper_command_hint_message()
     ))
 }
 
 fn helper_command_hint_message() -> &'static str {
-    "Type help to see available commands."
+    "Type help to see what I can do."
 }
 
 fn helper_command_help_message() -> &'static str {
-    "Available commands: online, offline, mobile, enable, disable, status, friends, cutoff, auto accept on, auto accept off, auto accept status, opgg, opgg multi."
+    "Here's what I can do 👻\nStatus: online, offline, mobile\nMasking: enable, disable, status\nAuto accept: auto accept on, auto accept off, auto accept status\nLookups: friends, cutoff, opgg, opgg multi"
 }
 
 fn helper_auto_accept_message(
@@ -2722,22 +2724,22 @@ fn helper_auto_accept_message(
     auto_accept_state: &Arc<Mutex<String>>,
 ) -> Result<String> {
     let enabled = if auto_accept.load(Ordering::Relaxed) {
-        "enabled"
+        "on"
     } else {
-        "disabled"
+        "off"
     };
     let state = auto_accept_state
         .lock()
         .map_err(|e| anyhow!(e.to_string()))?
         .clone();
-    Ok(format!("Auto accept is {enabled}. Client state: {state}."))
+    Ok(format!("Auto accept is {enabled} ({state})."))
 }
 
 fn helper_lobby_unavailable_message(error: &anyhow::Error) -> String {
     if error.to_string().contains("Unable to find lobby members") {
-        "You are not in a League lobby or champ select right now.".to_string()
+        "🙈 You're not in a League lobby or champ select right now.".to_string()
     } else {
-        format!("I couldn't get your lobby right now: {error:#}")
+        format!("Sorry, I couldn't get your lobby right now: {error:#}")
     }
 }
 
@@ -3811,7 +3813,7 @@ mod tests {
 
         assert_eq!(
             reply,
-            "You are appearing online. Presence masking is enabled. Auto accept is disabled. Client state: Disabled. Type help to see available commands."
+            "You're appearing online. Masking is on. Auto accept is off (Disabled). Type help to see what I can do."
         );
         assert_eq!(
             *status.lock().expect("status poisoned"),
@@ -3831,7 +3833,7 @@ mod tests {
 
         assert_eq!(
             reply,
-            "You are appearing offline. Presence masking is disabled. Auto accept is disabled. Client state: Disabled. Type help to see available commands."
+            "You're appearing offline. Masking is off. Auto accept is off (Disabled). Type help to see what I can do."
         );
     }
 
@@ -3846,7 +3848,7 @@ mod tests {
 
         assert_eq!(
             message,
-            "You are appearing mobile. Presence masking is enabled. Auto accept is disabled. Client state: Disabled. Type help to see available commands."
+            "Boo! 👻 Ghosty is here. You're appearing mobile. Masking is on. Auto accept is off (Disabled). Type help to see what I can do."
         );
     }
 
@@ -3863,7 +3865,7 @@ mod tests {
         .expect("offline command should not fail")
         .expect("offline command should reply");
 
-        assert_eq!(reply, "You are now appearing offline.");
+        assert_eq!(reply, "Poof! 👻 You're invisible now.");
         assert_eq!(
             *status.lock().expect("status poisoned"),
             PresenceStatus::Offline
@@ -3883,7 +3885,7 @@ mod tests {
         .expect("online command should not fail")
         .expect("online command should reply");
 
-        assert_eq!(reply, "You are now appearing online.");
+        assert_eq!(reply, "✨ You're online now. Say hi to everyone!");
         assert_eq!(
             *status.lock().expect("status poisoned"),
             PresenceStatus::Chat
@@ -3893,26 +3895,26 @@ mod tests {
     #[test]
     fn helper_command_reply_replies_to_every_supported_command() {
         let commands = [
-            ("online", "You are now appearing online."),
-            ("offline", "You are now appearing offline."),
-            ("mobile", "You are now appearing mobile."),
-            ("enable", "Ghosty is now enabled."),
-            ("disable", "Ghosty is now disabled."),
+            ("online", "✨ You're online now. Say hi to everyone!"),
+            ("offline", "Poof! 👻 You're invisible now."),
+            ("mobile", "📱 You're showing as mobile now."),
+            ("enable", "👻 Ghosty is on. I'm hiding your real status again."),
+            ("disable", "Ghosty is off. Friends can see your real status now."),
             (
                 "status",
-                "You are appearing mobile. Presence masking is disabled. Auto accept is disabled. Client state: Disabled. Type help to see available commands.",
+                "You're appearing mobile. Masking is off. Auto accept is off (Disabled). Type help to see what I can do.",
             ),
             (
                 "help",
-                "Available commands: online, offline, mobile, enable, disable, status, friends, cutoff, auto accept on, auto accept off, auto accept status, opgg, opgg multi.",
+                "Here's what I can do 👻\nStatus: online, offline, mobile\nMasking: enable, disable, status\nAuto accept: auto accept on, auto accept off, auto accept status\nLookups: friends, cutoff, opgg, opgg multi",
             ),
-            ("auto accept", "Auto accept is now enabled."),
-            ("auto accept on", "Auto accept is now enabled."),
-            ("turn on auto accept", "Auto accept is now enabled."),
-            ("auto accept off", "Auto accept is now disabled."),
+            ("auto accept", "✅ Auto accept is on. I'll grab your queue pop for you."),
+            ("auto accept on", "✅ Auto accept is on. I'll grab your queue pop for you."),
+            ("turn on auto accept", "✅ Auto accept is on. I'll grab your queue pop for you."),
+            ("auto accept off", "Auto accept is off. You'll accept matches yourself."),
             (
                 "auto accept status",
-                "Auto accept is disabled. Client state: Disabled.",
+                "Auto accept is off (Disabled).",
             ),
             (
                 "op.gg",
@@ -3965,7 +3967,7 @@ mod tests {
 
         assert_eq!(
             message,
-            "You are not in a League lobby or champ select right now."
+            "🙈 You're not in a League lobby or champ select right now."
         );
     }
 
@@ -4029,7 +4031,7 @@ mod tests {
 
         assert_eq!(
             reply,
-            "You are appearing online. Presence masking is enabled. Auto accept is disabled. Client state: Disabled. Type help to see available commands."
+            "You're appearing online. Masking is on. Auto accept is off (Disabled). Type help to see what I can do."
         );
     }
 
@@ -4046,7 +4048,7 @@ mod tests {
         .expect("mobile command should not fail")
         .expect("mobile command should reply");
 
-        assert_eq!(reply, "You are now appearing mobile.");
+        assert_eq!(reply, "📱 You're showing as mobile now.");
         assert_eq!(
             *status.lock().expect("status poisoned"),
             PresenceStatus::Mobile
@@ -4093,7 +4095,7 @@ mod tests {
                 reply: Some(ref reply),
                 passthrough: ref pass
             }
-                if reply == "You are now appearing offline."
+                if reply == "Poof! 👻 You're invisible now."
                     && pass.is_empty()
         ));
         assert_eq!(
@@ -4127,7 +4129,7 @@ mod tests {
                 reply: Some(ref reply),
                 passthrough: ref pass
             }
-                if reply == "You are now appearing mobile."
+                if reply == "📱 You're showing as mobile now."
                     && pass.is_empty()
         ));
         assert_eq!(
@@ -4289,7 +4291,7 @@ mod tests {
                 reply: Some(ref reply),
                 passthrough: ref pass
             }
-                if reply == "You are now appearing mobile."
+                if reply == "📱 You're showing as mobile now."
                     && !String::from_utf8_lossy(pass).contains(TEST_HELPER_JID)
                     && String::from_utf8_lossy(pass).contains("<iq")
         ));
@@ -4324,7 +4326,7 @@ mod tests {
         };
         let passthrough = String::from_utf8(passthrough).expect("passthrough should be utf8");
 
-        assert_eq!(reply, "You are now appearing offline.");
+        assert_eq!(reply, "Poof! 👻 You're invisible now.");
         assert!(passthrough.contains("<presence"));
         assert!(passthrough.contains("friend@na2.pvp.net"));
         assert!(!passthrough.contains(TEST_HELPER_JID));
@@ -4361,7 +4363,7 @@ mod tests {
 
         assert_eq!(
             reply,
-            "You are appearing online. Presence masking is enabled. Auto accept is disabled. Client state: Disabled. Type help to see available commands."
+            "You're appearing online. Masking is on. Auto accept is off (Disabled). Type help to see what I can do."
         );
         assert!(passthrough.contains("</presence>"));
         assert!(passthrough.contains('\n'));

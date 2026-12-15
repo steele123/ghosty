@@ -8,8 +8,8 @@ use xmltree::{Element, EmitterConfig, ParserConfig, XMLNode};
 use crate::models::PresenceStatus;
 
 const HELPER_PUUID: &str = "41c322a1-b328-495b-a004-5ccd3e45eae8";
-const HELPER_NAME: &str = "Ghosty Active!";
-const HELPER_PROFILE_ICON: &str = "3151";
+const HELPER_NAME: &str = "👻 Ghosty Active!";
+const HELPER_PROFILE_ICON: &str = "784";
 pub const ROSTER_NAMESPACE: &str = "jabber:iq:riotgames:roster";
 
 pub enum PresenceRewrite {
@@ -211,7 +211,6 @@ pub fn helper_presence(helper_jid: &str, valorant_version: Option<&str>) -> Stri
          <keystone><st>chat</st><s.t>{now}</s.t><s.p>keystone</s.p><pty/></keystone>\
          <league_of_legends><st>chat</st><s.t>{now}</s.t><s.r>NA1</s.r><s.p>league_of_legends</s.p><s.c>live</s.c><p>{league_presence}</p><pty/></league_of_legends>\
          <valorant><st>chat</st><s.t>{now}</s.t><s.p>valorant</s.p><s.r>PC</s.r><p>{valorant_presence}</p><pty/></valorant>\
-         <bacon><st>chat</st><s.t>{now}</s.t><s.l>bacon_availability_online</s.l><s.p>bacon</s.p></bacon>\
          </games><show>chat</show><platform>riot</platform><status/></presence>"
     )
 }
@@ -354,7 +353,7 @@ fn helper_roster_item(helper_jid: &str) -> String {
          <state>online</state>\
          <id name='&#9;{HELPER_NAME}' tagline='...'/>\
          <lol name='&#9;{HELPER_NAME}'/>\
-         <platforms><riot name='&#9;Ghosty Active' tagline='...'/></platforms>\
+         <platforms><riot name='&#9;👻 Ghosty Active' tagline='...'/></platforms>\
          </item>"
     )
 }
@@ -481,12 +480,12 @@ mod tests {
     fn helper_roster_item_uses_client_visible_identity_fields() {
         let item = helper_roster_item(TEST_HELPER_JID);
 
-        assert!(item.contains("name='&#9;Ghosty Active!'"));
+        assert!(item.contains("name='&#9;👻 Ghosty Active!'"));
         assert!(item.contains("<group priority='9999'>Ghosty</group>"));
         assert!(item.contains("<state>online</state>"));
-        assert!(item.contains("<lol name='&#9;Ghosty Active!'/>"));
+        assert!(item.contains("<lol name='&#9;👻 Ghosty Active!'/>"));
         assert!(
-            item.contains("<platforms><riot name='&#9;Ghosty Active' tagline='...'/></platforms>")
+            item.contains("<platforms><riot name='&#9;👻 Ghosty Active' tagline='...'/></platforms>")
         );
     }
 
@@ -593,7 +592,8 @@ mod tests {
 
         assert!(presence.contains("<league_of_legends>"));
         assert!(presence.contains("<valorant>"));
-        assert!(presence.contains("<bacon>"));
+        // Runeterra was left out on purpose: clients showed the helper as playing it.
+        assert!(!presence.contains("<bacon>"));
 
         let encoded = presence
             .split("<league_of_legends>")
@@ -612,7 +612,7 @@ mod tests {
 
         let league_payload: Value =
             serde_json::from_str(&league_payload).expect("League payload should be JSON");
-        assert_eq!(league_payload["profileIcon"], "3151");
+        assert_eq!(league_payload["profileIcon"], "784");
         assert_eq!(league_payload["gameStatus"], "outOfGame");
 
         let encoded = presence

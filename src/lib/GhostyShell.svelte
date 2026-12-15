@@ -5,30 +5,10 @@
   import { relaunch } from "@tauri-apps/plugin-process";
   import { check } from "@tauri-apps/plugin-updater";
   import { onMount } from "svelte";
-  import { Badge } from "$lib/components/ui/badge";
-  import { Button } from "$lib/components/ui/button";
-  import { Input } from "$lib/components/ui/input";
-  import { Kbd } from "$lib/components/ui/kbd";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { Spinner } from "$lib/components/ui/spinner";
-  import {
-    Activity,
-    Clipboard,
-    Gamepad2,
-    HeartPulse,
-    Keyboard,
-    ListChecks,
-    Maximize2,
-    MessageSquare,
-    Minus,
-    Power,
-    RefreshCcw,
-    Search,
-    Shield,
-    Square,
-    Trash2,
-    X
-  } from "lucide-svelte";
+  import { Minus, Square, X } from "lucide-svelte";
+  import Ghost from "$lib/Ghost.svelte";
 
   type LaunchGame = "lol" | "lor" | "valorant" | "lion" | "riotClient";
   type PresenceStatus = "chat" | "offline" | "mobile";
@@ -111,11 +91,18 @@
   };
 
   const games: Array<{ id: LaunchGame; label: string; hint: string }> = [
-    { id: "lol", label: "League", hint: "league_of_legends" },
+    { id: "lol", label: "League of Legends", hint: "league_of_legends" },
     { id: "valorant", label: "VALORANT", hint: "valorant" },
-    { id: "lor", label: "Runeterra", hint: "bacon" },
+    { id: "lor", label: "Legends of Runeterra", hint: "bacon" },
     { id: "lion", label: "2XKO", hint: "lion" },
-    { id: "riotClient", label: "Riot Client", hint: "no product flag" }
+    { id: "riotClient", label: "Riot Client only", hint: "—" }
+  ];
+
+  const tabs: Array<{ id: AppTab; label: string; href: string }> = [
+    { id: "launch", label: "Launch", href: "/" },
+    { id: "presence", label: "Presence", href: "/presence" },
+    { id: "utility", label: "Utility", href: "/utility" },
+    { id: "debug", label: "Debug", href: "/debug" }
   ];
 
   const statuses: Array<{ id: PresenceStatus; label: string }> = [
@@ -538,6 +525,23 @@
     }
   }
 
+  function moodCaption() {
+    if (!snapshot.running) {
+      return { title: "Napping", line: "Press Start on Launch to wake me up." };
+    }
+    if (!snapshot.enabled) {
+      return { title: "Not hiding", line: "Masking is off, friends see your real status." };
+    }
+    switch (snapshot.status) {
+      case "chat":
+        return { title: "Online", line: "Friends can see you." };
+      case "mobile":
+        return { title: "On mobile", line: "Friends think you're on your phone." };
+      default:
+        return { title: "Invisible", line: "Shh. Nobody can see you." };
+    }
+  }
+
   function presenceLabel(status: PresenceStatus) {
     return statuses.find((item) => item.id === status)?.label ?? status;
   }
@@ -639,436 +643,363 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<div class="titlebar">
-  <div class="drag-region" data-tauri-drag-region role="presentation" ondblclick={toggleMaximizeWindow}>
-    <img class="brand-mark" data-tauri-drag-region src="/icon.png" alt="" />
-    <div class="title-copy" data-tauri-drag-region>
-      <strong data-tauri-drag-region>Ghosty</strong>
-      {#if appVersion}
-        <span class="app-version" data-tauri-drag-region>v{appVersion}</span>
-      {/if}
-    </div>
-    <div class="title-status" data-tauri-drag-region>
-      <Badge class={`title-status-chip ${snapshot.running ? "online" : ""}`} variant="outline" data-tauri-drag-region>
-        <Activity size={12} />
-        Proxy; {snapshot.running ? "Running" : "Stopped"}
-      </Badge>
-      <Badge class="title-status-chip presence" variant="outline" data-status={snapshot.status} data-tauri-drag-region>
-        <Shield size={12} />
-        League; {presenceLabel(snapshot.status)}
-      </Badge>
-      <Badge class="title-status-chip client-state" variant="outline" data-tauri-drag-region>
-        <ListChecks size={12} />
-        Client State; {leagueClientStateLabel()}
-      </Badge>
-    </div>
+<header class="titlebar">
+  <div class="drag" data-tauri-drag-region ondblclick={toggleMaximizeWindow} role="presentation">
+  <div class="brand" data-tauri-drag-region>
+    <img src="/icon.png" alt="" data-tauri-drag-region />
+    <span data-tauri-drag-region>Ghosty</span>
+    {#if appVersion}<small data-tauri-drag-region>{appVersion}</small>{/if}
+  </div>
+  <div class="statusline" data-tauri-drag-region>
+    <span class="stat" data-tone={snapshot.running ? "good" : "off"} data-tauri-drag-region>
+      Proxy {snapshot.running ? "running" : "stopped"}
+    </span>
+    <span class="stat" data-tone={snapshot.status === "chat" ? "good" : snapshot.status === "mobile" ? "info" : "off"} data-tauri-drag-region>
+      Showing {presenceLabel(snapshot.status).toLowerCase()}
+    </span>
+    <span class="stat client" data-tauri-drag-region title={leagueClientStateLabel()}>
+      Client: {leagueClientStateLabel()}
+    </span>
+  </div>
   </div>
   <div class="window-controls">
-    <Button class="window-button" variant="ghost" size="icon-sm" title="Minimize" onclick={minimizeWindow}>
-      <Minus size={15} />
-    </Button>
-    <Button class="window-button" variant="ghost" size="icon-sm" title="Maximize" onclick={toggleMaximizeWindow}>
-      <Maximize2 size={14} />
-    </Button>
-    <Button class="window-button close" variant="ghost" size="icon-sm" title="Close" onclick={closeWindow}>
-      <X size={16} />
-    </Button>
+    <button class="winbtn" title="Minimize" onclick={minimizeWindow}><Minus size={14} strokeWidth={1.5} /></button>
+    <button class="winbtn" title="Maximize" onclick={toggleMaximizeWindow}><Square size={11} strokeWidth={1.5} /></button>
+    <button class="winbtn close" title="Close" onclick={closeWindow}><X size={15} strokeWidth={1.5} /></button>
   </div>
-</div>
+</header>
 
-<main class="shell">
-  {#if error}
-    <section class="error">{error}</section>
-  {:else if refreshError}
-    <section class="error">{refreshError}</section>
-  {/if}
-
-  {#if notice}
-    <section class="notice">{notice}</section>
-  {/if}
-
-  {#if riotRestartDialogOpen}
-    <div class="dialog-overlay">
-      <div class="dialog-content" role="dialog" aria-modal="true" aria-labelledby="riot-restart-title" aria-describedby="riot-restart-description">
-        <div class="dialog-header">
-          <div class="dialog-icon">
-            <Trash2 size={20} />
-          </div>
-          <div>
-            <h2 id="riot-restart-title">Restart Riot Client?</h2>
-            <p id="riot-restart-description">
-              Ghosty needs to launch Riot Client itself so chat routes through the local proxy.
-            </p>
-          </div>
-        </div>
-        <div class="dialog-body">
-          <p>These Riot/League processes are already running:</p>
-          <div class="process-list">
-            {#each pendingRiotProcesses as process}
-              <span>{process}</span>
-            {/each}
-          </div>
-        </div>
-        <div class="dialog-footer">
-          <Button disabled={busy} variant="outline" onclick={cancelRiotRestart}>Cancel</Button>
-          <Button class="danger" disabled={busy} variant="destructive" onclick={() => runAction(confirmRiotRestart)}>
-            <Trash2 size={16} /> Stop Riot and Start
-          </Button>
-        </div>
+{#if riotRestartDialogOpen}
+  <div class="dialog-overlay">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="riot-restart-title" aria-describedby="riot-restart-description">
+      <h2 id="riot-restart-title">Riot Client is already open</h2>
+      <p id="riot-restart-description">
+        Ghosty has to launch Riot Client itself so chat goes through the local proxy. It will close these first:
+      </p>
+      <ul class="process-list">
+        {#each pendingRiotProcesses as process}
+          <li>{process}</li>
+        {/each}
+      </ul>
+      <div class="dialog-actions">
+        <button class="btn" disabled={busy} onclick={cancelRiotRestart}>Cancel</button>
+        <button class="btn danger" disabled={busy} onclick={() => runAction(confirmRiotRestart)}>Close them and start</button>
       </div>
     </div>
-  {/if}
+  </div>
+{/if}
 
-  <nav class="tabs" aria-label="Ghosty sections">
-    <Button class={activeTab === "launch" ? "active" : ""} href="/" variant="ghost" size="sm">
-      <Gamepad2 size={16} /> Launch
-    </Button>
-    <Button class={activeTab === "presence" ? "active" : ""} href="/presence" variant="ghost" size="sm">
-      <Shield size={16} /> Presence
-    </Button>
-    <Button class={activeTab === "utility" ? "active" : ""} href="/utility" variant="ghost" size="sm">
-      <ListChecks size={16} /> Utility
-    </Button>
-    <Button class={activeTab === "debug" ? "active" : ""} href="/debug" variant="ghost" size="sm">
-      <HeartPulse size={16} /> Debug
-    </Button>
+<div class="app">
+  <nav class="sidebar" aria-label="Sections">
+    {#each tabs as tab}
+      <a href={tab.href} class:active={activeTab === tab.id} aria-current={activeTab === tab.id ? "page" : undefined}>{tab.label}</a>
+    {/each}
+
+    <div class="buddy" title={moodCaption().title}>
+      <Ghost mood={snapshot.running ? snapshot.status : "nap"} />
+      <strong>{moodCaption().title}</strong>
+      <span>{moodCaption().line}</span>
+    </div>
   </nav>
 
-  {#if activeTab === "debug"}
-  <section class="status-grid">
-    <div class="panel health-panel">
-      <div class="panel-title compact">
-        <HeartPulse size={18} />
-        <h2>Connection Health</h2>
-      </div>
-      <div class="health-steps">
-        {#each healthSteps(snapshot.health) as step}
-          <div class="health-step" data-state={step.state}>
-            <span class="health-dot"></span>
-            <div>
-              <strong>{step.label}</strong>
-              <span>{step.detail}</span>
-            </div>
-          </div>
-        {/each}
-      </div>
-      <div class="metrics">
-        <span>{snapshot.health.activeConnections} active connection{snapshot.health.activeConnections === 1 ? "" : "s"}</span>
-        <span>{snapshot.health.reconnectAttempts} reconnect attempt{snapshot.health.reconnectAttempts === 1 ? "" : "s"}</span>
-      </div>
-    </div>
+  <main class="content">
+    {#if error || refreshError}
+      <div class="message error">{error || refreshError}</div>
+    {/if}
+    {#if notice}
+      <div class="message">{notice}</div>
+    {/if}
 
-    <div class="panel preflight-panel">
-      <div class="panel-title compact">
-        <ListChecks size={18} />
-        <h2>Preflight</h2>
-      </div>
-      <Button class="wide-action" disabled={busy} variant="outline" onclick={() => runAction(runPreflight)}>
-        {#if busy}<Spinner />{/if} Run Checks
-      </Button>
-      {#if preflightReport}
-        <div class="checks" class:ok={preflightReport.ok}>
-          {#each preflightReport.checks as check}
-            <div class:ok={check.ok} class="check-row">
-              <strong>{check.label}</strong>
-              <span>{check.detail}</span>
-            </div>
+    {#if activeTab === "launch"}
+      <section class="page">
+        <h1>Launch</h1>
+        <p class="lede">Ghosty starts a local chat proxy, then opens Riot Client through it so your status can be rewritten.</p>
+
+        <h3>Game</h3>
+        <div class="choice-list" role="radiogroup" aria-label="Game">
+          {#each games as game}
+            <button
+              class="choice"
+              role="radio"
+              aria-checked={selectedGame === game.id}
+              class:selected={selectedGame === game.id}
+              onclick={() => selectGame(game.id)}
+            >
+              <span class="radio"></span>
+              <span>{game.label}</span>
+              <code>{game.hint}</code>
+            </button>
           {/each}
         </div>
-      {/if}
-    </div>
 
-    <div class="panel hotkey-panel">
-      <div class="panel-title compact">
-        <Keyboard size={18} />
-        <h2>Quick Actions</h2>
-      </div>
-      <div class="hotkeys">
-        <span><Kbd>Ctrl</Kbd><Kbd>Alt</Kbd><Kbd>O</Kbd> Offline</span>
-        <span><Kbd>Ctrl</Kbd><Kbd>Alt</Kbd><Kbd>M</Kbd> Mobile</span>
-        <span><Kbd>Ctrl</Kbd><Kbd>Alt</Kbd><Kbd>N</Kbd> Online</span>
-      </div>
-      <p class="fine-print">Tray menu includes show, status changes, masking toggle, and quit.</p>
-    </div>
-  </section>
-  {/if}
+        <label class="row">
+          <span class="row-text">
+            <span>Open Riot Client after starting</span>
+            <small>Turn off if you'd rather start the client yourself.</small>
+          </span>
+          <input class="toggle" type="checkbox" checked={launchGame} onchange={(event) => updateLaunchGame(event.currentTarget.checked)} />
+        </label>
 
-  <section class="grid" class:single={activeTab !== "debug"}>
-    {#if activeTab === "launch"}
-    <div class="panel launch-panel">
-      <div class="panel-title">
-        <Gamepad2 size={18} />
-        <h2>Launch</h2>
-      </div>
+        <div class="actions">
+          {#if snapshot.running}
+            <button class="btn danger" disabled={busy} onclick={() => runAction(stop)}>Stop</button>
+          {:else}
+            <button class="btn primary" disabled={busy} onclick={() => runAction(start)}>
+              {#if busy}<Spinner />{/if} Start
+            </button>
+          {/if}
+          <button class="btn" disabled={busy} onclick={() => runAction(cleanRestart)} title="Close Riot, restart the proxy and launch the selected game">Clean restart</button>
+          <span class="spacer"></span>
+          <button class="btn quiet" disabled={busy} onclick={() => runAction(locate)}>Find Riot Client</button>
+          <button class="btn quiet" disabled={busy} onclick={() => runAction(killRiot)}>Close Riot processes</button>
+        </div>
 
-      <div class="game-grid">
-        {#each games as game}
-          <Button class={`game-tile ${selectedGame === game.id ? "selected" : ""}`} variant="outline" onclick={() => selectGame(game.id)}>
-            <strong>{game.label}</strong>
-          </Button>
-        {/each}
-      </div>
-
-      <label class="switch">
-        <input type="checkbox" checked={launchGame} onchange={(event) => updateLaunchGame(event.currentTarget.checked)} />
-        <span>Launch Riot Client after starting proxy</span>
-      </label>
-
-      <div class="button-row">
-        {#if snapshot.running}
-          <Button class="primary danger" disabled={busy} variant="destructive" onclick={() => runAction(stop)}>
-            <Square size={17} /> Stop
-          </Button>
-        {:else}
-          <Button class="primary" disabled={busy} onclick={() => runAction(start)}>
-            {#if busy}<Spinner />{:else}<Power size={17} />{/if} Start
-          </Button>
-        {/if}
-        <Button disabled={busy} variant="outline" onclick={() => runAction(locate)} title="Locate Riot Client">
-          <Search size={17} /> Locate
-        </Button>
-        <Button disabled={busy} variant="outline" onclick={() => runAction(killRiot)} title="Stop Riot processes">
-          <Trash2 size={17} /> Kill Riot
-        </Button>
-        <Button disabled={busy} variant="outline" onclick={() => runAction(cleanRestart)} title="Stop Riot, restart proxy, launch selected game">
-          <RefreshCcw size={17} /> Clean Restart
-        </Button>
-      </div>
-    </div>
+        <p class="footnote">
+          Riot Client: <code>{snapshot.riotClientPath ?? "not located yet"}</code>
+        </p>
+      </section>
     {/if}
 
     {#if activeTab === "presence"}
-    <div class="panel">
-      <div class="panel-title">
-        <Shield size={18} />
-        <h2>Presence</h2>
-      </div>
+      <section class="page">
+        <h1>Presence</h1>
+        <p class="lede">Pick what your friends see. Changes apply right away while the proxy is running.</p>
 
-      <div class="segmented">
-        {#each statuses as status}
-          <Button class={snapshot.status === status.id ? "active" : ""} disabled={busy} variant="outline" onclick={() => runAction(() => setStatus(status.id))}>
-            {status.label}
-          </Button>
-        {/each}
-      </div>
+        <h3>Show me as</h3>
+        <div class="segmented" role="radiogroup" aria-label="Presence">
+          {#each statuses as status}
+            <button role="radio" aria-checked={snapshot.status === status.id} class:active={snapshot.status === status.id} disabled={busy} onclick={() => runAction(() => setStatus(status.id))}>
+              {status.label}
+            </button>
+          {/each}
+        </div>
 
-      <label class="switch">
-        <input checked={snapshot.enabled} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.enabled, setEnabled)} />
-        <span>Mask outgoing presence</span>
-      </label>
+        <h3>On startup</h3>
+        <div class="segmented" role="radiogroup" aria-label="Startup status">
+          {#each startupStatuses as startup}
+            <button role="radio" aria-checked={snapshot.startupStatus === startup.id} class:active={snapshot.startupStatus === startup.id} disabled={busy} onclick={() => runAction(() => setStartupStatus(startup.id))}>
+              {startup.id === "last" ? "Last used" : startup.label}
+            </button>
+          {/each}
+        </div>
 
-      <label class="switch">
-        <input checked={snapshot.safeMode} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.safeMode, setSafeMode)} />
-        <span>Safe mode</span>
-      </label>
+        <h3>Options</h3>
+        <div class="rows">
+          <label class="row">
+            <span class="row-text">
+              <span>Mask outgoing presence</span>
+              <small>Send the status above instead of your real one.</small>
+            </span>
+            <input class="toggle" checked={snapshot.enabled} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.enabled, setEnabled)} />
+          </label>
+          <label class="row">
+            <span class="row-text">
+              <span>Lobby and champ select chat</span>
+              <small>Keep talking to your party while hidden from everyone else.</small>
+            </span>
+            <input class="toggle" checked={snapshot.connectToMuc} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.connectToMuc, setConnectToMuc)} />
+          </label>
+          <label class="row">
+            <span class="row-text">
+              <span>Helper friend</span>
+              <small>Adds a Ghosty contact you can message <code>online</code>, <code>offline</code>, <code>status</code> and so on.</small>
+            </span>
+            <input class="toggle" checked={snapshot.helperFriend} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.helperFriend, setHelperFriend)} />
+          </label>
+          <label class="row">
+            <span class="row-text">
+              <span>Safe mode</span>
+              <small>Pass chat through untouched. Use it if chat stops working.</small>
+            </span>
+            <input class="toggle" checked={snapshot.safeMode} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.safeMode, setSafeMode)} />
+          </label>
+        </div>
 
-      <label class="switch">
-        <input checked={snapshot.helperFriend} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.helperFriend, setHelperFriend)} />
-        <span>Helper friend</span>
-      </label>
-
-      <label class="switch">
-        <input checked={snapshot.connectToMuc} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.connectToMuc, setConnectToMuc)} />
-        <span>Allow lobby and select chat</span>
-      </label>
-
-      <div class="subhead">Startup Status</div>
-      <div class="startup-grid">
-        {#each startupStatuses as startup}
-          <Button class={snapshot.startupStatus === startup.id ? "active" : ""} disabled={busy} variant="outline" onclick={() => runAction(() => setStartupStatus(startup.id))}>
-            {startup.label}
-          </Button>
-        {/each}
-      </div>
-    </div>
+        <p class="footnote">
+          Shortcuts: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> offline,
+          <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> mobile,
+          <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> online. The tray icon has the same options.
+        </p>
+      </section>
     {/if}
 
     {#if activeTab === "utility"}
-    <div class="panel auto-accept-panel">
-      <div class="panel-title">
-        <ListChecks size={18} />
-        <h2>Utility</h2>
-      </div>
+      <section class="page">
+        <h1>Utility</h1>
+        <p class="lede">Little helpers that save you a click.</p>
 
-      <label class="switch">
-        <input checked={snapshot.autoAccept} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.autoAccept, setAutoAccept)} />
-        <span>Auto accept match found</span>
-      </label>
-
-      <div class="auto-accept-settings">
-        <div class="setting-heading">
-          <strong>Accept Delay</strong>
-          <span>{autoAcceptDelayLabel(snapshot.autoAcceptDelayMs)}</span>
+        <div class="rows">
+          <label class="row">
+            <span class="row-text">
+              <span>Auto accept matches</span>
+              <small>{snapshot.autoAcceptState}</small>
+            </span>
+            <input class="toggle" checked={snapshot.autoAccept} disabled={busy} type="checkbox" onchange={(event) => toggleChecked(event.currentTarget, snapshot.autoAccept, setAutoAccept)} />
+          </label>
+          <div class="row">
+            <span class="row-text">
+              <span>Accept delay</span>
+              <small>Wait this long before accepting, in case you want to decline.</small>
+            </span>
+            <div class="delay">
+              <input
+                aria-label="Auto accept delay"
+                disabled={busy}
+                max="10000"
+                min="0"
+                step="250"
+                type="range"
+                value={snapshot.autoAcceptDelayMs}
+                onchange={(event) => runAction(() => setAutoAcceptDelayMs(parseDelayInput(event.currentTarget.value)))}
+              />
+              <output>{autoAcceptDelayLabel(snapshot.autoAcceptDelayMs)}</output>
+            </div>
+          </div>
         </div>
-        <input
-          aria-label="Auto accept delay"
-          disabled={busy}
-          max="10000"
-          min="0"
-          step="250"
-          type="range"
-          value={snapshot.autoAcceptDelayMs}
-          onchange={(event) => runAction(() => setAutoAcceptDelayMs(parseDelayInput(event.currentTarget.value)))}
-        />
-        <label class="compact-field">
-          <span>Milliseconds</span>
-          <Input
+
+        <h3>Discord webhook</h3>
+        <label class="field">
+          <span class="sr-only">Discord webhook URL</span>
+          <input
+            class="input"
             disabled={busy}
-            max="10000"
-            min="0"
-            step="250"
-            type="number"
-            value={snapshot.autoAcceptDelayMs}
-            onchange={(event) => runAction(() => setAutoAcceptDelayMs(parseDelayInput(event.currentTarget.value)))}
+            placeholder="https://discord.com/api/webhooks/…"
+            type="url"
+            value={snapshot.discordWebhookUrl}
+            onchange={(event) => runAction(() => setDiscordWebhookUrl(event.currentTarget.value))}
           />
         </label>
-        <div class="setting-status">{snapshot.autoAcceptState}</div>
-      </div>
-
-      <label class="field">
-        <span>Discord Webhook</span>
-        <Input
-          disabled={busy}
-          placeholder="https://discord.com/api/webhooks/..."
-          type="url"
-          value={snapshot.discordWebhookUrl}
-          onchange={(event) => runAction(() => setDiscordWebhookUrl(event.currentTarget.value))}
-        />
-      </label>
-    </div>
+      </section>
     {/if}
 
     {#if activeTab === "debug"}
-    <div class="panel">
-      <div class="panel-title">
-        <RefreshCcw size={18} />
-        <h2>Proxy</h2>
-      </div>
-      <dl>
-        <div>
-          <dt>Config URL</dt>
-          <dd>{snapshot.configPort ? `http://127.0.0.1:${snapshot.configPort}` : "Not running"}</dd>
-        </div>
-        <div>
-          <dt>Local Chat</dt>
-          <dd>{snapshot.chatPort ? `127.0.0.1:${snapshot.chatPort}` : "Not running"}</dd>
-        </div>
-        <div>
-          <dt>Riot Chat</dt>
-          <dd>{snapshot.riotChatHost ? `${snapshot.riotChatHost}:${snapshot.riotChatPort}` : "Waiting for client config"}</dd>
-        </div>
-        <div>
-          <dt>Riot Client</dt>
-          <dd>{snapshot.riotClientPath ?? "Not found yet"}</dd>
-        </div>
-      </dl>
-    </div>
+      <section class="page wide">
+        <h1>Debug</h1>
 
-    <div class="panel lcu-api-panel">
-      <div class="panel-title">
-        <Activity size={18} />
-        <h2>League Client API</h2>
-      </div>
-      <label class="field">
-        <span>Endpoint</span>
-        <select value={lcuEndpoint} onchange={(event) => (lcuEndpoint = event.currentTarget.value)}>
-          {#each lcuEndpoints as endpoint}
-            <option value={endpoint.path}>{endpoint.label}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="field">
-        <span>Method</span>
-        <select value={lcuMethod} onchange={(event) => (lcuMethod = event.currentTarget.value)}>
-          {#each lcuMethods as method}
-            <option value={method}>{method}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="field">
-        <span>Path</span>
-        <Input value={lcuEndpoint} oninput={(event) => (lcuEndpoint = event.currentTarget.value)} placeholder="/lol-summoner/v1/current-summoner" />
-      </label>
-      {#if lcuMethod !== "GET" && lcuMethod !== "DELETE"}
-        <label class="field">
-          <span>JSON Body</span>
-          <textarea value={lcuBody} oninput={(event) => (lcuBody = event.currentTarget.value)} placeholder={`{ "key": "value" }`}></textarea>
-        </label>
-      {/if}
-      <div class="button-row">
-        <Button class="primary" disabled={busy} onclick={() => runAction(callLcuApi)}>
-          {#if busy}<Spinner />{:else}<Search size={17} />{/if} Call Endpoint
-        </Button>
-      </div>
-      {#if lcuResponse}
-        <div class="api-result">
-          <div class="api-result-meta">
-            <Badge class={lcuResponse.ok ? "ok" : ""} variant="outline">{lcuResponse.status}</Badge>
-            <strong>{lcuResponse.method} {lcuResponse.endpoint}</strong>
+        <div class="columns">
+          <div>
+            <h3>Connection</h3>
+            <ul class="health">
+              {#each healthSteps(snapshot.health) as step}
+                <li data-state={step.state}>
+                  <span class="label">{step.label}</span>
+                  <span class="detail">{step.detail}</span>
+                </li>
+              {/each}
+            </ul>
+            <p class="footnote">
+              {snapshot.health.activeConnections} active connection{snapshot.health.activeConnections === 1 ? "" : "s"},
+              {snapshot.health.reconnectAttempts} reconnect{snapshot.health.reconnectAttempts === 1 ? "" : "s"}
+            </p>
           </div>
-          <pre>{lcuResponseText()}</pre>
+
+          <div>
+            <h3>Proxy</h3>
+            <dl class="kv">
+              <dt>Config</dt>
+              <dd>{snapshot.configPort ? `http://127.0.0.1:${snapshot.configPort}` : "not running"}</dd>
+              <dt>Local chat</dt>
+              <dd>{snapshot.chatPort ? `127.0.0.1:${snapshot.chatPort}` : "not running"}</dd>
+              <dt>Riot chat</dt>
+              <dd>{snapshot.riotChatHost ? `${snapshot.riotChatHost}:${snapshot.riotChatPort}` : "waiting for client config"}</dd>
+              <dt>Riot Client</dt>
+              <dd>{snapshot.riotClientPath ?? "not found"}</dd>
+            </dl>
+
+            <h3 class="with-action">
+              Preflight
+              <button class="link" disabled={busy} onclick={() => runAction(runPreflight)}>Run checks</button>
+            </h3>
+            {#if preflightReport}
+              <ul class="health">
+                {#each preflightReport.checks as check}
+                  <li data-state={check.ok ? "active" : "error"}>
+                    <span class="label">{check.label}</span>
+                    <span class="detail">{check.detail}</span>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="footnote">Not run yet. Press Run checks.</p>
+            {/if}
+          </div>
         </div>
-      {/if}
-    </div>
 
-    <div class="panel log-panel">
-      <div class="panel-title">
-        <MessageSquare size={18} />
-        <h2>Log</h2>
-        <Button class="icon-action" disabled={busy} variant="ghost" size="icon-sm" title="Copy logs" onclick={() => runAction(copyLogs)}>
-          <Clipboard size={16} />
-        </Button>
-      </div>
-      <div class="log-filters">
-        {#each ["all", "config", "chat", "launch", "error", "system"] as filter}
-          <Button class={logFilter === filter ? "active" : ""} variant="outline" size="sm" onclick={() => (logFilter = filter as "all" | LogCategory)}>
-            {filter}
-          </Button>
-        {/each}
-      </div>
-      <ScrollArea class="log">
-        {#if filteredLogs().length}
-          {#each filteredLogs() as line}
-            <p data-category={line.category} data-level={line.level}>
-              <span>{line.timestamp}</span>
-              <b>{line.category}</b>
-              {line.message}
-            </p>
-          {/each}
-        {:else}
-          <p>No proxy events yet.</p>
+        <h3>League Client API</h3>
+        <div class="request">
+          <select class="input method" value={lcuMethod} onchange={(event) => (lcuMethod = event.currentTarget.value)} aria-label="Method">
+            {#each lcuMethods as method}
+              <option value={method}>{method}</option>
+            {/each}
+          </select>
+          <input class="input mono" value={lcuEndpoint} oninput={(event) => (lcuEndpoint = event.currentTarget.value)} placeholder="/lol-summoner/v1/current-summoner" aria-label="Path" />
+          <select class="input preset" value="" onchange={(event) => { lcuEndpoint = event.currentTarget.value; event.currentTarget.value = ""; }} aria-label="Common endpoints">
+            <option value="" disabled>Presets</option>
+            {#each lcuEndpoints as endpoint}
+              <option value={endpoint.path}>{endpoint.label}</option>
+            {/each}
+          </select>
+          <button class="btn primary" disabled={busy} onclick={() => runAction(callLcuApi)}>Send</button>
+        </div>
+        {#if lcuMethod !== "GET" && lcuMethod !== "DELETE"}
+          <textarea class="input mono body" value={lcuBody} oninput={(event) => (lcuBody = event.currentTarget.value)} placeholder={`{ "key": "value" }`} aria-label="JSON body"></textarea>
         {/if}
-      </ScrollArea>
-    </div>
+        {#if lcuResponse}
+          <div class="response">
+            <div class="response-meta">
+              <span class="code" class:ok={lcuResponse.ok}>{lcuResponse.status}</span>
+              {lcuResponse.method} {lcuResponse.endpoint}
+            </div>
+            <pre>{lcuResponseText()}</pre>
+          </div>
+        {/if}
 
-    <div class="panel log-panel event-stream-panel">
-      <div class="panel-title">
-        <Activity size={18} />
-        <h2>Event Stream</h2>
-        <label class="auto-scroll-toggle" title="Keep event stream pinned to newest entries">
-          <input type="checkbox" checked={streamAutoScroll} onchange={toggleStreamAutoScroll} />
-          <span>Auto Scroll</span>
-        </label>
-        <Button class="icon-action" disabled={busy} variant="ghost" size="icon-sm" title="Copy event stream" onclick={() => runAction(copyStreamEvents)}>
-          <Clipboard size={16} />
-        </Button>
-      </div>
-      <ScrollArea class="log stream-log" bind:viewportRef={streamLogElement}>
-        {#if streamEvents().length}
-          {#each streamEvents() as event}
-            <p>
-              <span>{event.timestamp}</span>
-              <b>{event.direction}</b>
-              <em>{event.bytes} bytes</em>
-              {event.preview}
-            </p>
-          {/each}
-        {:else}
-          <p>No stream events yet.</p>
-        {/if}
-      </ScrollArea>
-    </div>
+        <h3 class="with-action">
+          Log
+          <span class="filters">
+            {#each ["all", "config", "chat", "launch", "error", "system"] as filter}
+              <button class:active={logFilter === filter} onclick={() => (logFilter = filter as "all" | LogCategory)}>{filter}</button>
+            {/each}
+          </span>
+          <button class="link" disabled={busy} onclick={() => runAction(copyLogs)}>Copy</button>
+        </h3>
+        <ScrollArea class="console">
+          {#if filteredLogs().length}
+            {#each filteredLogs() as line}
+              <p data-level={line.level}>
+                <span class="ts">{line.timestamp}</span>
+                <span class="cat">{line.category}</span>
+                {line.message}
+              </p>
+            {/each}
+          {:else}
+            <p class="empty">All quiet. Nothing logged yet.</p>
+          {/if}
+        </ScrollArea>
+
+        <h3 class="with-action">
+          XMPP stream
+          <label class="inline-check">
+            <input type="checkbox" checked={streamAutoScroll} onchange={toggleStreamAutoScroll} />
+            Follow
+          </label>
+          <button class="link" disabled={busy} onclick={() => runAction(copyStreamEvents)}>Copy</button>
+        </h3>
+        <ScrollArea class="console" bind:viewportRef={streamLogElement}>
+          {#if streamEvents().length}
+            {#each streamEvents() as event}
+              <p>
+                <span class="ts">{event.timestamp}</span>
+                <span class="cat">{event.direction}</span>
+                <span class="ts">{event.bytes}b</span>
+                {event.preview}
+              </p>
+            {/each}
+          {:else}
+            <p class="empty">No chat traffic yet. Start the proxy and it shows up here.</p>
+          {/if}
+        </ScrollArea>
+      </section>
     {/if}
-  </section>
-</main>
-
+  </main>
+</div>
