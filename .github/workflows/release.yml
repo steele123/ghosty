@@ -41,6 +41,28 @@ jobs:
       - name: Check frontend
         run: bun run check
 
+      - name: Read release notes
+        id: notes
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          notes=$(awk -v heading="## $version" '
+            { sub(/\r$/, "") }
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found && !started && /^[[:space:]]*$/ { next }
+            found { started = 1; print }
+          ' CHANGELOG.md)
+          if [ -z "$notes" ]; then
+            echo "::error file=CHANGELOG.md::Add a '## $version' section with release notes before tagging."
+            exit 1
+          fi
+          {
+            echo "body<<GHOSTY_NOTES_EOF"
+            echo "$notes"
+            echo "GHOSTY_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and upload Tauri release
         uses: tauri-apps/tauri-action@v1
         env:
@@ -52,6 +74,10 @@ jobs:
           tagName: app-v__VERSION__
           releaseName: Ghosty v__VERSION__
           releaseBody: |
+            ${{ steps.notes.outputs.body }}
+
+            ---
+
             Download the Windows installer from the assets below.
 
             This release is unsigned unless the repository is configured with Windows signing secrets, so Windows SmartScreen may show a warning.

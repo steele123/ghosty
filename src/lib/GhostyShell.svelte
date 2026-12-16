@@ -3,7 +3,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { relaunch } from "@tauri-apps/plugin-process";
-  import { check, type Update } from "@tauri-apps/plugin-updater";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+import { check, type Update } from "@tauri-apps/plugin-updater";
   import { onMount, untrack } from "svelte";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { Spinner } from "$lib/components/ui/spinner";
@@ -181,6 +182,7 @@
   let updateDownloaded = $state(0);
   let updateTotal = $state(0);
   let updateError = $state("");
+  let updateNotes = $state<string[]>([]);
   let updateDismissed = $state(false);
   let updateConfirmOpen = $state(false);
   let pendingUpdate: Update | null = null;
@@ -297,6 +299,7 @@
       }
       pendingUpdate = found;
       updateVersion = found.version;
+      updateNotes = parseReleaseNotes(found.body);
       updateDismissed = false;
       await downloadUpdate();
     } catch (err) {
@@ -368,6 +371,27 @@
     } else {
       void checkForUpdates(true);
     }
+  }
+
+  // Release notes come from CHANGELOG.md through the release workflow. Only the
+  // bullet points above the `---` line are meant for this card.
+  function parseReleaseNotes(body?: string) {
+    if (!body) {
+      return [];
+    }
+    const [notes] = body.split(/^---\s*$/m);
+    return notes
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => /^[-*]\s+/.test(line))
+      .map((line) => line.replace(/^[-*]\s+/, "").replace(/\*\*|__|`/g, ""))
+      .slice(0, 6);
+  }
+
+  function openReleasePage() {
+    void openUrl(`https://github.com/steele123/ghosty/releases/tag/app-v${updateVersion}`).catch((err) => {
+      error = `Couldn't open the release page: ${errorText(err)}`;
+    });
   }
 
   function updateBusy() {
@@ -846,50 +870,65 @@
   <main class="content">
     {#if !updateDismissed && (updatePhase === "downloading" || updatePhase === "ready" || updatePhase === "installing" || updatePhase === "error")}
       <section class="update-card" data-phase={updatePhase} aria-live="polite">
-        <Ghost mood={updatePhase === "error" ? "offline" : updatePhase === "ready" ? "chat" : "nap"} size={40} />
-        <div class="update-body">
-          {#if updatePhase === "downloading"}
-            <strong>Getting Ghosty {updateVersion} ready…</strong>
-            <span>
-              {#if updatePercent() !== null}
-                {formatMegabytes(updateDownloaded)} of {formatMegabytes(updateTotal)}
-              {:else}
-                {formatMegabytes(updateDownloaded)} so far
-              {/if}
-            </span>
-            <div
-              class="update-bar"
-              role="progressbar"
-              aria-label="Download progress"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow={updatePercent() ?? undefined}
-              data-indeterminate={updatePercent() === null}
-            >
-              <div style:width={`${updatePercent() ?? 30}%`}></div>
+        <div class="update-main">
+          <Ghost mood={updatePhase === "error" ? "offline" : updatePhase === "ready" ? "chat" : "nap"} size={40} />
+          <div class="update-body">
+            {#if updatePhase === "downloading"}
+              <strong>Getting Ghosty {updateVersion} ready…</strong>
+              <span>
+                {#if updatePercent() !== null}
+                  {formatMegabytes(updateDownloaded)} of {formatMegabytes(updateTotal)}
+                {:else}
+                  {formatMegabytes(updateDownloaded)} so far
+                {/if}
+              </span>
+              <div
+                class="update-bar"
+                role="progressbar"
+                aria-label="Download progress"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={updatePercent() ?? undefined}
+                data-indeterminate={updatePercent() === null}
+              >
+                <div style:width={`${updatePercent() ?? 30}%`}></div>
+              </div>
+            {:else if updatePhase === "ready"}
+              <strong>Ghosty {updateVersion} is ready ✨</strong>
+              <span>Restart to finish updating. It only takes a few seconds.</span>
+            {:else if updatePhase === "installing"}
+              <strong>Installing Ghosty {updateVersion}…</strong>
+              <span>Ghosty will close and open again by itself.</span>
+            {:else}
+              <strong>The update didn't go through</strong>
+              <span class="update-error">{updateError}</span>
+            {/if}
+          </div>
+          <div class="update-actions">
+            {#if updatePhase === "ready"}
+              <button class="btn quiet" onclick={() => (updateDismissed = true)}>Later</button>
+              <button class="btn primary" onclick={requestUpdateInstall}>Restart now</button>
+            {:else if updatePhase === "error"}
+              <button class="btn quiet" onclick={() => (updateDismissed = true)}>Dismiss</button>
+              <button class="btn" onclick={retryUpdate}>Try again</button>
+            {:else if updatePhase === "installing"}
+              <Spinner />
+            {/if}
+          </div>
+        </div>
+        {#if updateNotes.length && (updatePhase === "downloading" || updatePhase === "ready")}
+          <div class="update-notes">
+            <div class="update-notes-head">
+              <span>What's new</span>
+              <button class="link" onclick={openReleasePage}>Full notes</button>
             </div>
-          {:else if updatePhase === "ready"}
-            <strong>Ghosty {updateVersion} is ready ✨</strong>
-            <span>Restart to finish updating. It only takes a few seconds.</span>
-          {:else if updatePhase === "installing"}
-            <strong>Installing Ghosty {updateVersion}…</strong>
-            <span>Ghosty will close and open again by itself.</span>
-          {:else}
-            <strong>The update didn't go through</strong>
-            <span class="update-error">{updateError}</span>
-          {/if}
-        </div>
-        <div class="update-actions">
-          {#if updatePhase === "ready"}
-            <button class="btn quiet" onclick={() => (updateDismissed = true)}>Later</button>
-            <button class="btn primary" onclick={requestUpdateInstall}>Restart now</button>
-          {:else if updatePhase === "error"}
-            <button class="btn quiet" onclick={() => (updateDismissed = true)}>Dismiss</button>
-            <button class="btn" onclick={retryUpdate}>Try again</button>
-          {:else if updatePhase === "installing"}
-            <Spinner />
-          {/if}
-        </div>
+            <ul>
+              {#each updateNotes as note}
+                <li>{note}</li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
       </section>
     {/if}
 

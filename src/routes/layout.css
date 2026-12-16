@@ -501,15 +501,18 @@ h3.with-action .link:last-child {
 /* Update card */
 
 .update-card {
-	display: flex;
-	align-items: center;
-	gap: 14px;
 	max-width: 620px;
 	margin-bottom: 20px;
 	padding: 12px 14px;
 	border: 1px solid rgba(246, 185, 198, 0.35);
 	border-radius: 16px;
 	background: var(--g-accent-soft);
+}
+
+.update-main {
+	display: flex;
+	align-items: center;
+	gap: 14px;
 }
 
 .update-card[data-phase="error"] {
@@ -573,6 +576,37 @@ h3.with-action .link:last-child {
 	align-items: center;
 	gap: 6px;
 	flex-shrink: 0;
+}
+
+.update-notes {
+	margin-top: 12px;
+	padding-top: 10px;
+	border-top: 1px solid rgba(246, 185, 198, 0.2);
+}
+
+.update-notes-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-bottom: 4px;
+	color: var(--g-accent);
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.update-notes ul {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	margin: 0;
+	padding-left: 18px;
+	list-style: disc;
+	color: var(--g-text);
+	font-size: 13px;
+}
+
+.update-notes li::marker {
+	color: var(--g-accent);
 }
 
 /* Buttons */

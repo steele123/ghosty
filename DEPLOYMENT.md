@@ -34,7 +34,12 @@ src-tauri/tauri.conf.json
 src-tauri/Cargo.toml
 ```
 
-2. Verify locally:
+2. Rename the `## Unreleased` section in `CHANGELOG.md` to the new version (for
+   example `## 0.3.2`). The release workflow fails if that section is missing.
+   Its bullet points become the GitHub release notes and the "What's new" list
+   in Ghosty's update card.
+
+3. Verify locally:
 
 ```powershell
 bun run check
@@ -42,7 +47,7 @@ bun run build
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-3. Commit and push:
+4. Commit and push:
 
 ```powershell
 git add .
@@ -50,19 +55,19 @@ git commit -m "Prepare Ghosty release"
 git push
 ```
 
-4. Create and push a release tag. Tags must start with `app-v`:
+5. Create and push a release tag. Tags must start with `app-v`:
 
 ```powershell
 git tag app-v0.1.0
 git push origin app-v0.1.0
 ```
 
-5. Open GitHub Releases for `steele123/ghosty`.
+6. Open GitHub Releases for `steele123/ghosty`.
 
 The workflow creates a draft release named `Ghosty v0.1.0` and uploads the Windows
 installer assets, updater signatures, and `latest.json`.
 
-6. Test the draft release assets, then publish the release.
+7. Test the draft release assets, then publish the release.
 
 ## Auto-Update Flow
 
@@ -72,7 +77,9 @@ Installed Ghosty clients check this updater endpoint:
 https://github.com/steele123/ghosty/releases/latest/download/latest.json
 ```
 
-When a newer signed release exists, Ghosty downloads and installs it, then relaunches.
+When a newer signed release exists, Ghosty downloads it in the background and shows
+an update card with the release notes. The player picks Restart now (Ghosty asks
+first if the chat proxy is running), and the installer reopens Ghosty when it is done.
 
 ## Notes
 
