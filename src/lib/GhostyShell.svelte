@@ -3,8 +3,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { relaunch } from "@tauri-apps/plugin-process";
-  import { check } from "@tauri-apps/plugin-updater";
-  import { onMount } from "svelte";
+  import { check, type Update } from "@tauri-apps/plugin-updater";
+  import { onMount, untrack } from "svelte";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { Spinner } from "$lib/components/ui/spinner";
   import { Minus, Square, X } from "lucide-svelte";
@@ -14,6 +14,7 @@
   type PresenceStatus = "chat" | "offline" | "mobile";
   type StartupStatus = "chat" | "offline" | "mobile" | "last";
   type AppTab = "launch" | "presence" | "utility" | "debug";
+  type UpdatePhase = "idle" | "checking" | "current" | "downloading" | "ready" | "installing" | "error";
   type HealthState = "waiting" | "ready" | "active" | "warning" | "error";
   type LogCategory = "config" | "chat" | "launch" | "error" | "system";
   type LogLevel = "info" | "warn" | "error";
@@ -175,7 +176,14 @@
   let lcuBody = $state("");
   let lcuResponse = $state<LcuApiResponse | null>(null);
   let appVersion = $state("");
-  let updateCheckStarted = false;
+  let updatePhase = $state<UpdatePhase>("idle");
+  let updateVersion = $state("");
+  let updateDownloaded = $state(0);
+  let updateTotal = $state(0);
+  let updateError = $state("");
+  let updateDismissed = $state(false);
+  let updateConfirmOpen = $state(false);
+  let pendingUpdate: Update | null = null;
   let lastStreamEventCount = 0;
   let snapshotRequestId = 0;
   let launchFormInitialized = false;
@@ -190,7 +198,23 @@
     void refresh();
     void checkForUpdates();
     const interval = window.setInterval(() => void refresh(), 1500);
-    return () => window.clearInterval(interval);
+    // Long sessions still hear about new versions.
+    const updateInterval = window.setInterval(() => {
+      if (updatePhase === "idle" || updatePhase === "current") {
+        void checkForUpdates();
+      }
+    }, 4 * 60 * 60 * 1000);
+    return () => {
+      window.clearInterval(interval);
+      window.clearInterval(updateInterval);
+    };
+  });
+
+  // Logs only come down while Debug is open, so fetch them as soon as it opens.
+  $effect(() => {
+    if (activeTab === "debug") {
+      untrack(() => void refresh());
+    }
   });
 
   function runAction(action: () => Promise<void>, recover?: () => void) {
@@ -239,7 +263,7 @@
     }
     const requestId = ++snapshotRequestId;
     try {
-      const nextSnapshot = await invoke<AppSnapshot>("get_snapshot");
+      const nextSnapshot = await invoke<AppSnapshot>("get_snapshot", { includeDebug: activeTab === "debug" });
       if (requestId === snapshotRequestId) {
         snapshot = nextSnapshot;
         syncLaunchFormFromSnapshot(nextSnapshot);
@@ -253,23 +277,113 @@
     }
   }
 
-  async function checkForUpdates() {
-    if (updateCheckStarted || !appWindow) {
+  async function checkForUpdates(manual = false) {
+    if (!appWindow || updateBusy()) {
+      if (manual && !appWindow) {
+        notice = "Updates only work in the installed app.";
+      }
       return;
     }
-    updateCheckStarted = true;
+    updatePhase = "checking";
+    updateError = "";
     try {
-      const update = await check();
-      if (!update) {
+      const found = await check();
+      if (!found) {
+        updatePhase = "current";
+        if (manual) {
+          notice = `You're on the latest version (${appVersion}).`;
+        }
         return;
       }
+      pendingUpdate = found;
+      updateVersion = found.version;
+      updateDismissed = false;
+      await downloadUpdate();
+    } catch (err) {
+      updatePhase = manual ? "error" : "idle";
+      updateError = errorText(err);
+      if (manual) {
+        updateDismissed = false;
+      }
+    }
+  }
 
-      notice = `Installing Ghosty ${update.version}. Ghosty will restart when the update is ready.`;
-      await update.downloadAndInstall();
+  async function downloadUpdate() {
+    const update = pendingUpdate;
+    if (!update) {
+      return;
+    }
+    updatePhase = "downloading";
+    updateError = "";
+    updateDownloaded = 0;
+    updateTotal = 0;
+    try {
+      await update.download((event) => {
+        if (event.event === "Started") {
+          updateTotal = event.data.contentLength ?? 0;
+        } else if (event.event === "Progress") {
+          updateDownloaded += event.data.chunkLength;
+        }
+      });
+      updatePhase = "ready";
+    } catch (err) {
+      updatePhase = "error";
+      updateError = errorText(err);
+      updateDismissed = false;
+    }
+  }
+
+  function requestUpdateInstall() {
+    if (snapshot.running) {
+      updateConfirmOpen = true;
+      return;
+    }
+    void installUpdate();
+  }
+
+  async function installUpdate() {
+    const update = pendingUpdate;
+    updateConfirmOpen = false;
+    if (!update) {
+      return;
+    }
+    updatePhase = "installing";
+    try {
+      if (snapshot.running) {
+        snapshot = await invoke<AppSnapshot>("stop_deceive");
+      }
+      // On Windows the installer closes Ghosty here and reopens it when it's done.
+      await update.install();
       await relaunch();
     } catch (err) {
-      error = `Update check failed: ${err instanceof Error ? err.message : String(err)}`;
+      updatePhase = "error";
+      updateError = errorText(err);
+      updateDismissed = false;
     }
+  }
+
+  function retryUpdate() {
+    if (pendingUpdate) {
+      void downloadUpdate();
+    } else {
+      void checkForUpdates(true);
+    }
+  }
+
+  function updateBusy() {
+    return updatePhase === "checking" || updatePhase === "downloading" || updatePhase === "installing";
+  }
+
+  function updatePercent() {
+    return updateTotal > 0 ? Math.min(100, Math.round((updateDownloaded / updateTotal) * 100)) : null;
+  }
+
+  function formatMegabytes(bytes: number) {
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+
+  function errorText(err: unknown) {
+    return err instanceof Error ? err.message : String(err);
   }
 
   async function updateSnapshot(action: () => Promise<AppSnapshot>) {
@@ -321,6 +435,9 @@
   function handleWindowKeydown(event: KeyboardEvent) {
     if (riotRestartDialogOpen && event.key === "Escape" && !busy) {
       cancelRiotRestart();
+    }
+    if (updateConfirmOpen && event.key === "Escape") {
+      updateConfirmOpen = false;
     }
   }
 
@@ -648,7 +765,16 @@
   <div class="brand" data-tauri-drag-region>
     <img src="/icon.png" alt="" data-tauri-drag-region />
     <span data-tauri-drag-region>Ghosty</span>
-    {#if appVersion}<small data-tauri-drag-region>{appVersion}</small>{/if}
+    {#if appVersion}
+      <button class="version" title="Check for updates" disabled={updateBusy()} onclick={() => void checkForUpdates(true)}>
+        {updatePhase === "checking" ? "Checking…" : appVersion}
+      </button>
+    {/if}
+    {#if updateDismissed && (updatePhase === "ready" || updatePhase === "error")}
+      <button class="update-pill" onclick={() => (updateDismissed = false)}>
+        {updatePhase === "ready" ? `Update to ${updateVersion}` : "Update failed"}
+      </button>
+    {/if}
   </div>
   <div class="statusline" data-tauri-drag-region>
     <span class="stat" data-tone={snapshot.running ? "good" : "off"} data-tauri-drag-region>
@@ -689,6 +815,21 @@
   </div>
 {/if}
 
+{#if updateConfirmOpen}
+  <div class="dialog-overlay">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-description">
+      <h2 id="update-title">Update while the proxy is running?</h2>
+      <p id="update-description">
+        Ghosty stops the chat proxy before it restarts, so Riot chat will disconnect. Press Start again once Ghosty is back.
+      </p>
+      <div class="dialog-actions">
+        <button class="btn" onclick={() => (updateConfirmOpen = false)}>Not now</button>
+        <button class="btn primary" onclick={() => void installUpdate()}>Stop proxy and update</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <div class="app">
   <nav class="sidebar" aria-label="Sections">
     {#each tabs as tab}
@@ -703,6 +844,55 @@
   </nav>
 
   <main class="content">
+    {#if !updateDismissed && (updatePhase === "downloading" || updatePhase === "ready" || updatePhase === "installing" || updatePhase === "error")}
+      <section class="update-card" data-phase={updatePhase} aria-live="polite">
+        <Ghost mood={updatePhase === "error" ? "offline" : updatePhase === "ready" ? "chat" : "nap"} size={40} />
+        <div class="update-body">
+          {#if updatePhase === "downloading"}
+            <strong>Getting Ghosty {updateVersion} ready…</strong>
+            <span>
+              {#if updatePercent() !== null}
+                {formatMegabytes(updateDownloaded)} of {formatMegabytes(updateTotal)}
+              {:else}
+                {formatMegabytes(updateDownloaded)} so far
+              {/if}
+            </span>
+            <div
+              class="update-bar"
+              role="progressbar"
+              aria-label="Download progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow={updatePercent() ?? undefined}
+              data-indeterminate={updatePercent() === null}
+            >
+              <div style:width={`${updatePercent() ?? 30}%`}></div>
+            </div>
+          {:else if updatePhase === "ready"}
+            <strong>Ghosty {updateVersion} is ready ✨</strong>
+            <span>Restart to finish updating. It only takes a few seconds.</span>
+          {:else if updatePhase === "installing"}
+            <strong>Installing Ghosty {updateVersion}…</strong>
+            <span>Ghosty will close and open again by itself.</span>
+          {:else}
+            <strong>The update didn't go through</strong>
+            <span class="update-error">{updateError}</span>
+          {/if}
+        </div>
+        <div class="update-actions">
+          {#if updatePhase === "ready"}
+            <button class="btn quiet" onclick={() => (updateDismissed = true)}>Later</button>
+            <button class="btn primary" onclick={requestUpdateInstall}>Restart now</button>
+          {:else if updatePhase === "error"}
+            <button class="btn quiet" onclick={() => (updateDismissed = true)}>Dismiss</button>
+            <button class="btn" onclick={retryUpdate}>Try again</button>
+          {:else if updatePhase === "installing"}
+            <Spinner />
+          {/if}
+        </div>
+      </section>
+    {/if}
+
     {#if error || refreshError}
       <div class="message error">{error || refreshError}</div>
     {/if}

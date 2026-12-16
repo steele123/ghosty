@@ -26,9 +26,9 @@ use crate::{
 #[cfg(not(test))]
 use crate::lcu_api;
 
-const STREAM_EVENT_PREVIEW_CHARS: usize = 1_400;
-const LOG_BUFFER_LIMIT: usize = 240;
-const STREAM_EVENT_BUFFER_LIMIT: usize = 800;
+const STREAM_EVENT_PREVIEW_CHARS: usize = 600;
+const LOG_BUFFER_LIMIT: usize = 120;
+const STREAM_EVENT_BUFFER_LIMIT: usize = 150;
 const CERT_REFRESH_DAYS: i64 = 20;
 const STARTUP_PRESENCE_REPLAY_IDLE_MS: u64 = 350;
 const STARTUP_PRESENCE_REPLAY_MIN_AGE_MS: u64 = 1_200;
@@ -121,6 +121,12 @@ impl AppState {
     }
 
     pub fn snapshot(&self) -> AppSnapshot {
+        self.snapshot_with_debug(true)
+    }
+
+    /// Logs and the XMPP stream are only needed by the Debug tab, so the
+    /// regular poll can skip copying them.
+    pub fn snapshot_with_debug(&self, include_debug: bool) -> AppSnapshot {
         let runtime = self.active_runtime();
         let riot_chat = runtime.and_then(|r| r.riot_chat.lock().ok()?.clone());
         let active_game = runtime.map(|r| r.active_game);
@@ -169,16 +175,22 @@ impl AppState {
                 .or_else(|| riot::riot_client_path().map(|p| p.display().to_string())),
             active_game,
             active_game_label: active_game.map(|game| game.label().to_string()),
-            logs: self
-                .logs
-                .lock()
-                .map(|logs| logs.clone())
-                .unwrap_or_default(),
-            stream_events: self
-                .stream_events
-                .lock()
-                .map(|events| events.clone())
-                .unwrap_or_default(),
+            logs: if include_debug {
+                self.logs
+                    .lock()
+                    .map(|logs| logs.clone())
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            },
+            stream_events: if include_debug {
+                self.stream_events
+                    .lock()
+                    .map(|events| events.clone())
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            },
         }
     }
 

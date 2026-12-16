@@ -20,8 +20,14 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 type SharedState = Arc<Mutex<AppState>>;
 
 #[tauri::command]
-fn get_snapshot(state: State<'_, SharedState>) -> Result<AppSnapshot, String> {
-    Ok(state.lock().map_err(|e| e.to_string())?.snapshot())
+fn get_snapshot(
+    state: State<'_, SharedState>,
+    include_debug: Option<bool>,
+) -> Result<AppSnapshot, String> {
+    Ok(state
+        .lock()
+        .map_err(|e| e.to_string())?
+        .snapshot_with_debug(include_debug.unwrap_or(true)))
 }
 
 #[tauri::command]
